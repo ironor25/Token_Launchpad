@@ -5,7 +5,11 @@ import { WalletAdapterNetwork } from '@solana/wallet-adapter-base'
 import { useMemo } from 'react'
 import { clusterApiUrl } from '@solana/web3.js'
 import { TokenLaunchpad } from './components/TokenLaunchpad'
+import '@solana/wallet-adapter-react-ui/styles.css'
+import { ConnectWallet } from './components/ConnectWallet'
 
+//these libraries (solana/web3.js dont run in browser , they work in node enviro. well and 
+//same as solana/spl-token , so to work we need buffer in browser for that we need vite-plugin-node-polyfills for that.)
 function App() {
   const network = WalletAdapterNetwork.Devnet
   const endpoint = useMemo(()=>clusterApiUrl(network),[network])
@@ -15,7 +19,8 @@ function App() {
       <WalletProvider wallets={[]} autoConnect>
         <WalletModalProvider>
           <div className='h-screen w-screen p-2'>
-            <div className='p-2 rounded-2xl bg-pink-100/50 h-full'>
+            <div className='p-2 mt-4 rounded-2xl bg-pink-100/50 h-[93%]'>
+              <ConnectWallet/>
               <TokenLaunchpad/>
             </div>
           </div>
