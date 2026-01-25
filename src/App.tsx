@@ -4,7 +4,7 @@ import { WalletModalProvider } from '@solana/wallet-adapter-react-ui'
 import { WalletAdapterNetwork } from '@solana/wallet-adapter-base'
 import { useMemo } from 'react'
 import { clusterApiUrl } from '@solana/web3.js'
-import { TokenLaunchpad } from './components/TokenLaunchpad'
+import { Token2022Launchpad } from './components/Token2022Launchpad'
 import '@solana/wallet-adapter-react-ui/styles.css'
 import { ConnectWallet } from './components/ConnectWallet'
 
@@ -21,7 +21,7 @@ function App() {
           <div className='h-screen w-screen p-2'>
             <div className='p-2 mt-4 rounded-2xl bg-pink-100/50 h-[93%]'>
               <ConnectWallet/>
-              <TokenLaunchpad/>
+              <Token2022Launchpad/>
             </div>
           </div>
         </WalletModalProvider>
