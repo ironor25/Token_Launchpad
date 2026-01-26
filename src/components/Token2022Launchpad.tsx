@@ -4,7 +4,13 @@ import { TYPE_SIZE,LENGTH_SIZE,
         getMintLen, 
         TOKEN_2022_PROGRAM_ID, 
         createInitializeMetadataPointerInstruction, 
-        createInitializeMintInstruction} from "@solana/spl-token";
+        createInitializeMintInstruction,
+        mintTo,
+        createMintToInstruction,
+        createAssociatedTokenAccount,
+        createAssociatedTokenAccountInstruction,
+        getAssociatedTokenAddressSync,
+        ASSOCIATED_TOKEN_PROGRAM_ID} from "@solana/spl-token";
 import { Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import {createInitializeInstruction, pack, type TokenMetadata} from "@solana/spl-token-metadata"
 import { useState } from "react";
@@ -14,20 +20,19 @@ import { useState } from "react";
 export function Token2022Launchpad() {
     const wallet  = useWallet();
     const {connection} = useConnection();
-    const keypair = Keypair.generate()
-    
-    const metadata = {
-          mint: keypair.publicKey,
-          update_authority: wallet.publicKey,
+    const mintAccount = Keypair.generate()
+    const [decimal , setDecimal]= useState(6)
+    const [supply, setSupply] = useState<number|bigint>(10000)
+    const [metadata, setMetadata] = useState<TokenMetadata>({
+          mint: mintAccount.publicKey,
           name: "",
           symbol: "",
           uri: "",
           additionalMetadata:[],
-    }
-    async function createToken(
-     decimals = 6,
-     freezeAuthority:PublicKey|null = null
-     ) {
+          }
+    )
+
+    async function createToken() {
      if(!wallet.publicKey || !metadata) return
     
      const metadata_Len = pack(metadata).length
@@ -45,7 +50,7 @@ export function Token2022Launchpad() {
      const createMintAccount =  new Transaction().add(
           SystemProgram.createAccount({
                fromPubkey: wallet.publicKey,
-               newAccountPubkey: keypair.publicKey,
+               newAccountPubkey: mintAccount.publicKey,
                space: basic_account_Len,
                lamports,
                programId :TOKEN_2022_PROGRAM_ID,
@@ -54,39 +59,70 @@ export function Token2022Launchpad() {
      );
 
      const initialiseMetadataPointer = createInitializeMetadataPointerInstruction(
-        keypair.publicKey,
+        mintAccount.publicKey,
         wallet.publicKey,
-        keypair.publicKey,
+        mintAccount.publicKey,
         TOKEN_2022_PROGRAM_ID
      )
 
      const initialiseMint = createInitializeMintInstruction(
-        keypair.publicKey,
-        decimals,
+        mintAccount.publicKey,
+        decimal,
         wallet.publicKey,
         wallet.publicKey,
         TOKEN_2022_PROGRAM_ID
      )
+
      const initialiseMetadata = createInitializeInstruction({
             programId:TOKEN_2022_PROGRAM_ID,
-            mint: keypair.publicKey,
-            metadata: keypair.publicKey,
+            mint: mintAccount.publicKey,
+            metadata: mintAccount.publicKey,
             mintAuthority: wallet.publicKey,
             updateAuthority:wallet.publicKey,
-            name: "Ironor",
-            symbol: "IRN",
-            uri:"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR7xa4BSgZn0KINI5Wij3siKOvz269_J-onRg&s"      
+            name: metadata.name,
+            symbol: metadata.symbol,
+            uri: metadata.uri,
+
      }
+     //"https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR7xa4BSgZn0KINI5Wij3siKOvz269_J-onRg&s"      
      )
-    const transaction = new Transaction().add(
+     const associatedTokenAccount = getAssociatedTokenAddressSync(
+          mintAccount.publicKey,
+          wallet.publicKey,
+          true,
+          TOKEN_2022_PROGRAM_ID,
+          ASSOCIATED_TOKEN_PROGRAM_ID
+     )
+     const createATAaccount = createAssociatedTokenAccountInstruction(
+          wallet.publicKey,
+          associatedTokenAccount,
+          wallet.publicKey,
+          mintAccount.publicKey,
+          TOKEN_2022_PROGRAM_ID,
+          ASSOCIATED_TOKEN_PROGRAM_ID
+     )
+     const initialiseMintToken = createMintToInstruction(
+          mintAccount.publicKey,
+          associatedTokenAccount,
+          wallet.publicKey,
+          supply,
+          [],
+          TOKEN_2022_PROGRAM_ID
+     )
+     const transaction = new Transaction().add(
         createMintAccount,
         initialiseMetadataPointer,
         initialiseMint,
-        initialiseMetadata
+        initialiseMetadata,
+        createATAaccount,
+        initialiseMintToken
+
     )
     const {blockhash,lastValidBlockHeight} = await connection.getLatestBlockhash();
     transaction.feePayer = wallet.publicKey
-    transaction.partialSign(keypair)
+    transaction.recentBlockhash = blockhash
+    transaction.partialSign(mintAccount)
+    
     const  signature  = await wallet.sendTransaction(transaction,connection)
     const confirmation_transaction = await connection.confirmTransaction({blockhash,lastValidBlockHeight,signature})
     if(confirmation_transaction) return alert("Token Minted successfully.X>")
@@ -103,14 +139,14 @@ export function Token2022Launchpad() {
                 <div className="h-1/3 w-1/2" > 
                 <input placeholder="Name of the token" className= "border-2 border-pink-400 rounded-xl p-2 w-xs"
                onChange={(e)=>{
-                    metadata.name = e.target.value
+                    setMetadata({...metadata,name:e.target.value})
                }}
                 ></input>
                 </div>
                 <div className="h-1/3 w-1/2" >
                 <input placeholder="Symbol" className= "border-2 border-pink-400 rounded-xl p-2 w-xs"
                 onChange={(e)=>{
-                    metadata.symbol = e.target.value
+                    setMetadata({...metadata,symbol:e.target.value})
                }}></input>
                 </div>
            </div>
@@ -118,24 +154,39 @@ export function Token2022Launchpad() {
                 <div className="h-1/3 w-1/2">
                 <input placeholder="Decimals" className= "border-2 border-pink-400 rounded-xl p-2 w-xs"
                 onChange={(e)=>{
-                    metadata.name = e.target.value
+                    setDecimal(Number(e.target.value))
                }}></input>
                 </div>
                 <div className="h-1/3 w-1/2">
-                <input placeholder="Supply" className= "border-2 border-pink-400 rounded-xl p-2 w-xs"></input>
+                <input placeholder="Supply" className= "border-2 border-pink-400 rounded-xl p-2 w-xs"
+                onChange={(e)=>{
+                    setSupply(Number(e.target.value))
+               }}
+                ></input>
                 </div>
            </div>
            <div className="flex w-full p-2">  
                 <div className="h-1/3 w-1/2">
-                <input  type="file" className= "border-2 border-pink-400 rounded-xl p-2 w-xs"></input>
+                <input  className= "border-2 border-pink-400 rounded-xl p-2 w-xs"
+                onChange={(e)=>{
+                    setMetadata({...metadata,uri:e.target.value})
+               }}
+                ></input>
                 </div>
                 <div className="h-1/3 w-1/2">
-                <input placeholder="Token Description" className= "border-2 border-pink-400 rounded-xl p-2 w-xs"></input>
+                <input placeholder="Token Description" className= "border-2 border-pink-400 rounded-xl p-2 w-xs"
+                onChange={(e)=>{
+                    setMetadata({...metadata,additionalMetadata:[["Description",e.target.value]]})
+               }}
+                ></input>
                 </div>
            </div>
 
            <div>
-            <button className= "border-2 border-pink-400 p-2 rounded-xl w-3xs mt-5" onClick={()=> createToken()}>Create</button>
+            <button className= "border-2 border-white bg-blue-200 p-2 rounded-xl w-3xs mt-5 hover:bg-blue-400 cursor-pointer" onClick={()=> 
+            createToken()
+            
+            }>Create</button>
            </div>
         </div>   
 
